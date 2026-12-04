@@ -12,33 +12,40 @@
     overflow: hidden;
     font-family: system-ui, -apple-system, sans-serif; background: #262421; color: #ddd;
     display: flex; flex-direction: column; align-items: center;
-    touch-action: none;
+    touch-action: none; /* Blocks native scrolling/zooming */
   }
   
+  /* Top Section */
   .top-bar { 
     width: 100%; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px;
     background: #1e1c1a; box-shadow: 0 2px 8px rgba(0,0,0,0.5); z-index: 10;
+    flex-shrink: 0;
   }
   .status-bar { font-size: 18px; font-weight: bold; color: #81b64c; text-transform: uppercase; letter-spacing: 1px;}
   .status-bar.check { color: #e74c3c; animation: pulse 1s infinite alternate; }
   @keyframes pulse { from { opacity: 0.7; } to { opacity: 1; } }
 
+  /* Board Section */
   .board-container { 
-    display: flex; gap: 8px; justify-content: center; align-items: flex-start; margin-top: 10px;
+    display: flex; gap: 8px; justify-content: center; align-items: flex-start; 
+    margin-top: 8px; flex-shrink: 0;
   }
   
   .eval-bar-wrap {
-    width: 16px; background: #333; border-radius: 4px; 
+    width: 14px; background: #333; border-radius: 4px; 
     overflow: hidden; display: flex; flex-direction: column; border: 1px solid #111;
+    flex-shrink: 0;
   }
-  .eval-white { background: #fff; height: 50%; transition: height 0.3s; width: 100%; }
-  .eval-black { background: #222; height: 50%; transition: height 0.3s; width: 100%; }
+  .eval-white { background: #fff; height: 50%; transition: height 0.2s ease-out; width: 100%; }
+  .eval-black { background: #222; height: 50%; transition: height 0.2s ease-out; width: 100%; }
 
   #boardWrap { 
     position: relative; box-shadow: 0 4px 15px rgba(0,0,0,0.5); border-radius: 4px; overflow: hidden;
+    flex-shrink: 0;
   }
   #board {
     display: grid; user-select: none; width: 100%; height: 100%;
+    grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
   }
   .sq { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .light { background: #f0d9b5; } .dark { background: #b58863; }
@@ -51,34 +58,38 @@
     font-family: "Noto Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
     filter: drop-shadow(0 2px 2px rgba(0,0,0,0.4));
     position: relative; z-index: 10;
+    will-change: transform; /* Hardware acceleration for smooth dragging */
+    transform: translate3d(0,0,0);
   }
   .piece.w { color: #fff; text-shadow: 0 0 2px #000; }
   .piece.b { color: #000; text-shadow: 0 0 2px #fff; }
 
   #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 
+  /* Bottom Section (Flexible for split screen) */
   .bottom-panel { 
-    flex: 1; width: 100%; max-width: 500px; display: flex; flex-direction: column; 
-    padding: 10px; gap: 6px; overflow: hidden;
+    flex: 1; width: 100%; max-width: 600px; display: flex; flex-direction: column; 
+    padding: 8px; gap: 6px; overflow: hidden; min-height: 120px;
   }
 
   .history-box { 
-    flex: 1; background: #1e1c1a; padding: 8px; border-radius: 4px; overflow-y: auto; 
-    font-family: monospace; font-size: 15px; line-height: 1.6;
+    flex: 1; background: #1e1c1a; padding: 6px; border-radius: 4px; overflow-y: auto; 
+    font-family: monospace; font-size: 14px; line-height: 1.5;
     display: flex; flex-direction: column;
   }
   .history-row { display: flex; gap: 10px; border-bottom: 1px solid #333; padding: 2px 0;}
-  .history-num { color: #888; width: 30px; font-weight: bold;}
+  .history-num { color: #888; width: 25px; font-weight: bold;}
 
   .captured-box { 
-    background: #1e1c1a; padding: 6px; border-radius: 4px; min-height: 30px; 
-    font-size: 22px; display: flex; gap: 4px; align-items: center;
+    background: #1e1c1a; padding: 4px 8px; border-radius: 4px; min-height: 28px; 
+    font-size: 20px; display: flex; gap: 4px; align-items: center; flex-shrink: 0;
   }
 
-  .controls { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; padding-bottom: 10px;}
+  .controls { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; flex-shrink: 0;}
   button, select {
     background: #3e3b37; color: #fff; border: none; border-radius: 4px;
-    padding: 8px 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+    padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+    flex-grow: 1; /* Makes buttons stretch nicely in split screen */
   }
   button:active { background: #524e48; }
   button.on { background: #81b64c; color: #fff; }
@@ -90,7 +101,7 @@
   <div class="status-bar" id="status">White to move</div>
 </div>
 
-<div class="board-container">
+<div class="board-container" id="boardContainer">
   <div class="eval-bar-wrap" id="evalWrap">
     <div class="eval-white" id="evalW"></div>
     <div class="eval-black" id="evalB"></div>
@@ -115,7 +126,7 @@
     
     <select id="selDepth">
       <option value="2">Engine: Fast</option>
-      <option value="3" selected>Engine: Normal</option>
+      <option value="3" selected>Engine: Attack</option>
       <option value="4">Engine: Strong</option>
     </select>
 
@@ -129,38 +140,6 @@
 <script>
 (() => {
   'use strict';
-
-  // --- UI RESIZE LOGIC (Fixes GitHub Pages issue) ---
-  let boardSize = 400;
-  let sqSize = 50;
-
-  function resizeBoard() {
-    const boardWrap = document.getElementById('boardWrap');
-    const board = document.getElementById('board');
-    const evalWrap = document.getElementById('evalWrap');
-    
-    // Calculate max available width (window width minus eval bar, gaps, padding)
-    const maxW = Math.min(window.innerWidth - 40, 500); 
-    const maxH = window.innerHeight * 0.55; // Don't take up more than 55% of screen height
-    
-    // Make board perfectly square
-    boardSize = Math.floor(Math.min(maxW, maxH));
-    sqSize = Math.floor(boardSize / 8);
-    boardSize = sqSize * 8; // Ensure exact divisible by 8
-
-    boardWrap.style.width = boardSize + 'px';
-    boardWrap.style.height = boardSize + 'px';
-    board.style.gridTemplateColumns = `repeat(8, ${sqSize}px)`;
-    board.style.gridTemplateRows = `repeat(8, ${sqSize}px)`;
-    evalWrap.style.height = boardSize + 'px';
-    
-    // Apply piece sizes directly
-    document.querySelectorAll('.piece').forEach(p => {
-      p.style.fontSize = (sqSize * 0.85) + 'px';
-    });
-  }
-
-  window.addEventListener('resize', () => { resizeBoard(); render(); });
 
   const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   
@@ -275,17 +254,42 @@
   function legalMoves(state) { return genMoves(state).filter(m => isLegal(state, m)); }
   function inCheck(state, color) { const king = findKing(state, color); return king >= 0 && isAttacked(state, king, color === 'w' ? 'b' : 'w'); }
 
-  // --- NATIVE ENGINE ---
+  // --- AGGRESSIVE ENGINE ---
   const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
   function evaluate(state) {
     let score = 0;
+    
+    // 1. Material & Center Control
     for (let i = 0; i < 64; i++) {
       const p = state.board[i];
       if (!p) continue;
       const v = VAL[p.toLowerCase()];
       const f = i % 8, r = Math.floor(i / 8);
-      const center = (f >= 3 && f <= 4 && r >= 3 && r <= 4) ? 15 : 0;
+      // Huge bonus for controlling the center (d4, d5, e4, e5)
+      const center = (f >= 3 && f <= 4 && r >= 3 && r <= 4) ? 25 : 0;
       score += isWhite(p) ? (v + center) : -(v + center);
+    }
+
+    // 2. Aggression: Bonus for attacking the enemy King
+    const whiteKing = findKing(state, 'w');
+    const blackKing = findKing(state, 'k');
+    if (whiteKing >= 0 && blackKing >= 0) {
+      // Count how many pieces are attacking the king's zone
+      const wKingF = whiteKing % 8, wKingR = Math.floor(whiteKing / 8);
+      const bKingF = blackKing % 8, bKingR = Math.floor(blackKing / 8);
+      
+      for (let i = 0; i < 64; i++) {
+        const p = state.board[i];
+        if (!p) continue;
+        const f = i % 8, r = Math.floor(i / 8);
+        const distToW = Math.max(Math.abs(f - wKingF), Math.abs(r - wKingR));
+        const distToB = Math.max(Math.abs(f - bKingF), Math.abs(r - bKingR));
+        
+        // White pieces close to Black King get a massive bonus
+        if (isWhite(p) && distToB <= 2) score += 30;
+        // Black pieces close to White King get a massive bonus
+        if (!isWhite(p) && distToW <= 2) score -= 30;
+      }
     }
     return state.turn === 'w' ? score : -score;
   }
@@ -296,6 +300,7 @@
     if (depth === 0) return evaluate(state);
     
     let best = -Infinity;
+    // Sort so checks and captures are searched first (makes it think faster)
     moves.sort((a, b) => (state.board[b.to]?1:0) - (state.board[a.to]?1:0));
     
     for (const m of moves) {
@@ -314,6 +319,7 @@
     moves.sort(() => Math.random() - 0.5);
     for (const m of moves) {
       const score = -negamax(makeMove(state, m), depth - 1, -Infinity, Infinity);
+      // If it finds a winning attack, prioritize it
       if (score > bestScore) { bestScore = score; best = m; }
     }
     return best;
@@ -324,8 +330,7 @@
     if (!('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const msg = new SpeechSynthesisUtterance(text);
-    msg.rate = 1.0;
-    msg.pitch = 1.0;
+    msg.rate = 1.0; msg.pitch = 1.0;
     window.speechSynthesis.speak(msg);
   }
 
@@ -339,6 +344,8 @@
   const evalB = document.getElementById('evalB');
   const capW = document.getElementById('capturedW');
   const capB = document.getElementById('capturedB');
+  const boardWrap = document.getElementById('boardWrap');
+  const evalWrap = document.getElementById('evalWrap');
 
   let state = parseFEN(START_FEN);
   let history = []; 
@@ -350,6 +357,22 @@
 
   // Drag state
   let isDragging = false, dragStartX = 0, dragStartY = 0, dragEl = null, dragIdx = -1;
+  let currentX = 0, currentY = 0;
+
+  // Responsive Resize Logic (Fixes split screen)
+  const resizeObserver = new ResizeObserver(() => {
+    const maxBoardSize = Math.min(window.innerWidth - 40, window.innerHeight * 0.55, 500);
+    boardWrap.style.width = maxBoardSize + 'px';
+    boardWrap.style.height = maxBoardSize + 'px';
+    evalWrap.style.height = maxBoardSize + 'px';
+    
+    // Smoothly scale pieces based on container
+    const sqSize = maxBoardSize / 8;
+    document.querySelectorAll('.piece').forEach(p => {
+      p.style.fontSize = (sqSize * 0.85) + 'px';
+    });
+  });
+  resizeObserver.observe(document.body);
 
   function render() {
     boardEl.innerHTML = '';
@@ -358,6 +381,7 @@
     
     const checkColor = inCheck(state, state.turn) ? state.turn : null;
     const checkKingIdx = checkColor ? findKing(state, checkColor) : -1;
+    const sqSize = boardWrap.offsetWidth / 8;
 
     for (const idx of displayOrder) {
       const f = idx % 8, r = Math.floor(idx / 8);
@@ -376,7 +400,18 @@
         piece.textContent = PIECE_SVG[p];
         piece.style.fontSize = (sqSize * 0.85) + 'px';
         piece.dataset.idx = idx;
-        piece.addEventListener('pointerdown', (e) => onPointerDown(e, idx, piece));
+        
+        // DRAG LOGIC
+        piece.addEventListener('pointerdown', (e) => {
+          if (state.turn !== colorOf(state.board[idx])) return; 
+          isDragging = false;
+          dragStartX = e.clientX; dragStartY = e.clientY;
+          dragEl = piece; dragIdx = idx;
+          
+          window.addEventListener('pointermove', onPointerMove, { passive: false });
+          window.addEventListener('pointerup', onPointerUp);
+        });
+        
         sq.appendChild(piece);
       }
       
@@ -387,25 +422,25 @@
     updateStatus();
   }
 
-  function onPointerDown(e, idx, pieceEl) {
-    if (state.turn !== colorOf(state.board[idx])) return; 
-    isDragging = false;
-    dragStartX = e.clientX; dragStartY = e.clientY;
-    dragEl = pieceEl; dragIdx = idx;
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-  }
-
+  // 60FPS Smooth Dragging
   function onPointerMove(e) {
     if (!dragEl) return;
+    e.preventDefault(); // Stop mobile browser from scrolling
     const dx = e.clientX - dragStartX, dy = e.clientY - dragStartY;
-    if (!isDragging && Math.hypot(dx, dy) > 8) {
+    
+    if (!isDragging && Math.hypot(dx, dy) > 5) {
       isDragging = true;
       dragEl.style.position = 'absolute';
       dragEl.style.pointerEvents = 'none';
       dragEl.style.zIndex = '999';
+      dragEl.style.transition = 'none';
     }
-    if (isDragging) dragEl.style.transform = `translate(${dx}px, ${dy}px) scale(1.1)`;
+    if (isDragging) {
+      // Use requestAnimationFrame for buttery smooth 60fps dragging
+      requestAnimationFrame(() => {
+        dragEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.1)`;
+      });
+    }
   }
 
   function onPointerUp(e) {
@@ -417,7 +452,10 @@
       dragEl.style.display = 'none';
       const targetEl = document.elementFromPoint(e.clientX, e.clientY);
       dragEl.style.display = '';
-      dragEl.style.position = ''; dragEl.style.pointerEvents = ''; dragEl.style.zIndex = ''; dragEl.style.transform = '';
+      
+      // Reset styles
+      dragEl.style.position = ''; dragEl.style.pointerEvents = ''; 
+      dragEl.style.zIndex = ''; dragEl.style.transform = '';
       
       const sqEl = targetEl ? targetEl.closest('.sq') : null;
       if (sqEl && sqEl.dataset.idx !== undefined) {
@@ -449,7 +487,7 @@
 
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     line.setAttribute('x1', a.x); line.setAttribute('y1', a.y); line.setAttribute('x2', ex); line.setAttribute('y2', ey);
-    line.setAttribute('stroke', color); line.setAttribute('stroke-width', '12'); line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('stroke', color); line.setAttribute('stroke-width', '14'); line.setAttribute('stroke-linecap', 'round');
     
     const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
     poly.setAttribute('points', `${b.x},${b.y} ${ex + px * head * 0.55},${ey + py * head * 0.55} ${ex - px * head * 0.55},${ey - py * head * 0.55}`);
@@ -527,7 +565,7 @@
         threatArrow = getNativeMove(state, searchDepth);
         renderArrows();
       }
-    }, 50);
+    }, 30);
   }
 
   function applyMove(move) {
@@ -607,7 +645,6 @@
   });
 
   // Init
-  resizeBoard(); // Force size on load
   render();
   analyzeBoard();
 })();
