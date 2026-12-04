@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Chess Analysis Pro</title>
+<title>Chess Beast Engine</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   
@@ -91,11 +91,8 @@
   button:active { background: #524e48; }
   button.on { background: #81b64c; color: #fff; }
   
-  /* The Play Best Move Button */
   #btnPlayBest { 
-    background: #e67e22; /* Orange */
-    color: white;
-    font-weight: bold;
+    background: #e67e22; color: white; font-weight: bold; 
     box-shadow: 0 0 8px rgba(230, 126, 34, 0.4);
   }
   #btnPlayBest:active { background: #d35400; }
@@ -131,14 +128,12 @@
     </select>
     
     <select id="selDepth">
-      <option value="2">Engine: Fast</option>
-      <option value="3" selected>Engine: Attack</option>
-      <option value="4">Engine: Strong</option>
+      <option value="4">Engine: Fast</option>
+      <option value="5" selected>Engine: Strong</option>
+      <option value="6">Engine: BEAST</option>
     </select>
 
-    <!-- NEW BUTTON ADDED HERE -->
-    <button id="btnPlayBest" title="Play the suggested green arrow move">✨ Play Best</button>
-
+    <button id="btnPlayBest">✨ Play Best</button>
     <button id="btnHint" class="on">Arrow: ON</button>
     <button id="btnFlip">Flip</button>
     <button id="btnUndo">Undo</button>
@@ -152,7 +147,6 @@
 
   const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   
-  // --- CHESS RULES ENGINE ---
   function parseFEN(fen) {
     const [placement, turn, castling, ep, half, full] = fen.split(' ');
     const board = new Array(64).fill('');
@@ -263,58 +257,84 @@
   function legalMoves(state) { return genMoves(state).filter(m => isLegal(state, m)); }
   function inCheck(state, color) { const king = findKing(state, color); return king >= 0 && isAttacked(state, king, color === 'w' ? 'b' : 'w'); }
 
-  // --- AGGRESSIVE ENGINE ---
+  // --- MASSIVELY UPGRADED ENGINE (Quiescence + PSTs + TT) ---
   const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+  const PST = {
+    p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5, 0,0,0,20,20,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],
+    n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,10,15,15,10,0,-30, -30,5,15,20,20,15,5,-30, -30,0,15,20,20,15,0,-30, -30,5,10,15,15,10,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+    b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,10,10,5,0,-10, -10,5,5,10,10,5,5,-10, -10,0,10,10,10,10,0,-10, -10,10,10,10,10,10,10,-10, -10,5,0,0,0,0,5,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+    r: [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,5,5,0,0,0],
+    q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+    k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20]
+  };
+
   function evaluate(state) {
     let score = 0;
     for (let i = 0; i < 64; i++) {
       const p = state.board[i];
       if (!p) continue;
-      const v = VAL[p.toLowerCase()];
-      const f = i % 8, r = Math.floor(i / 8);
-      const center = (f >= 3 && f <= 4 && r >= 3 && r <= 4) ? 25 : 0;
-      score += isWhite(p) ? (v + center) : -(v + center);
-    }
-    const whiteKing = findKing(state, 'w');
-    const blackKing = findKing(state, 'k');
-    if (whiteKing >= 0 && blackKing >= 0) {
-      const wKingF = whiteKing % 8, wKingR = Math.floor(whiteKing / 8);
-      const bKingF = blackKing % 8, bKingR = Math.floor(blackKing / 8);
-      for (let i = 0; i < 64; i++) {
-        const p = state.board[i];
-        if (!p) continue;
-        const f = i % 8, r = Math.floor(i / 8);
-        const distToW = Math.max(Math.abs(f - wKingF), Math.abs(r - wKingR));
-        const distToB = Math.max(Math.abs(f - bKingF), Math.abs(r - bKingR));
-        if (isWhite(p) && distToB <= 2) score += 30;
-        if (!isWhite(p) && distToW <= 2) score -= 30;
-      }
+      const type = p.toLowerCase();
+      const pstIdx = isWhite(p) ? i : 63 - i;
+      score += isWhite(p) ? (VAL[type] + PST[type][pstIdx]) : -(VAL[type] + PST[type][pstIdx]);
     }
     return state.turn === 'w' ? score : -score;
   }
 
+  // Quiescence Search (sees tactical captures until the board is quiet)
+  function quiesce(state, alpha, beta, depth) {
+    let standPat = evaluate(state);
+    if (standPat >= beta) return beta;
+    if (alpha < standPat) alpha = standPat;
+    if (depth <= 0) return alpha;
+
+    let moves = legalMoves(state).filter(m => state.board[m.to]);
+    moves.sort((a, b) => (VAL[state.board[b.to].toLowerCase()]||0) - (VAL[state.board[a.to].toLowerCase()]||0));
+
+    for (const m of moves) {
+      const score = -quiesce(makeMove(state, m), -beta, -alpha, depth - 1);
+      if (score >= beta) return beta;
+      if (score > alpha) alpha = score;
+    }
+    return alpha;
+  }
+
+  const TT = new Map(); // Transposition Table
+
   function negamax(state, depth, alpha, beta) {
+    const fen = state.board.join('') + state.turn;
+    if (TT.has(fen) && TT.get(fen).depth >= depth) return TT.get(fen).score;
+
     const moves = legalMoves(state);
     if (moves.length === 0) return inCheck(state, state.turn) ? -100000 + depth : 0;
-    if (depth === 0) return evaluate(state);
-    
+    if (depth === 0) return quiesce(state, alpha, beta, 4);
+
     let best = -Infinity;
-    moves.sort((a, b) => (state.board[b.to]?1:0) - (state.board[a.to]?1:0));
-    
+    moves.sort((a, b) => {
+      const ca = state.board[a.to] ? VAL[state.board[a.to].toLowerCase()] : 0;
+      const cb = state.board[b.to] ? VAL[state.board[b.to].toLowerCase()] : 0;
+      return cb - ca;
+    });
+
     for (const m of moves) {
       const score = -negamax(makeMove(state, m), depth - 1, -beta, -alpha);
       if (score > best) best = score;
       if (best > alpha) alpha = best;
       if (alpha >= beta) break;
     }
+    
+    if (TT.size > 500000) TT.clear();
+    TT.set(fen, { depth, score: best });
     return best;
   }
 
-  function getNativeMove(state, depth = 3) {
+  function getNativeMove(state, depth = 5) {
     const moves = legalMoves(state);
     if (!moves.length) return null;
-    let best = null, bestScore = -Infinity;
+    
+    // Randomize slightly to avoid the exact same game
     moves.sort(() => Math.random() - 0.5);
+    let best = null, bestScore = -Infinity;
+    
     for (const m of moves) {
       const score = -negamax(makeMove(state, m), depth - 1, -Infinity, Infinity);
       if (score > bestScore) { bestScore = score; best = m; }
@@ -325,10 +345,12 @@
   // --- SPEECH / VOICE OVER ---
   function speak(text) {
     if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const msg = new SpeechSynthesisUtterance(text);
-    msg.rate = 1.0; msg.pitch = 1.0;
-    window.speechSynthesis.speak(msg);
+    try {
+      window.speechSynthesis.cancel();
+      const msg = new SpeechSynthesisUtterance(text);
+      msg.rate = 1.0; msg.pitch = 1.0;
+      window.speechSynthesis.speak(msg);
+    } catch (e) {}
   }
 
   // --- UI & APP STATE ---
@@ -350,7 +372,7 @@
   let selected = -1, lastMove = null, flipped = false, hintOn = true;
   let myColor = 'w'; 
   let suggestion = null, threatArrow = null;
-  let searchDepth = 3;
+  let searchDepth = 5;
 
   let isDragging = false, dragStartX = 0, dragStartY = 0, dragEl = null, dragIdx = -1;
 
@@ -474,8 +496,11 @@
     g.setAttribute('opacity', '0.85');
 
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', a.x); line.setAttribute('y1', a.y); line.setAttribute('x2', ex); line.setAttribute('y2', ey);
-    line.setAttribute('stroke', color); line.setAttribute('stroke-width', '14'); line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('x1', a.x); line.setAttribute('y1', a.y); 
+    line.setAttribute('x2', ex); line.setAttribute('y2', ey);
+    line.setAttribute('stroke', color); 
+    line.setAttribute('stroke-width', '14'); 
+    line.setAttribute('stroke-linecap', 'round');
     
     const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
     poly.setAttribute('points', `${b.x},${b.y} ${ex + px * head * 0.55},${ey + py * head * 0.55} ${ex - px * head * 0.55},${ey - py * head * 0.55}`);
@@ -587,15 +612,10 @@
     analyzeBoard();
   }
 
-  // --- NEW: PLAY BEST MOVE BUTTON LOGIC ---
   document.getElementById('btnPlayBest').addEventListener('click', () => {
-    // Only allow if it's our turn and we have a suggestion
-    if (state.turn === myColor && suggestion) {
-      applyMove(suggestion);
-    }
+    if (state.turn === myColor && suggestion) applyMove(suggestion);
   });
 
-  // CONTROLS
   document.getElementById('selSide').addEventListener('change', (e) => {
     myColor = e.target.value;
     flipped = (myColor === 'b');
@@ -640,7 +660,6 @@
     render(); analyzeBoard();
   });
 
-  // Init
   render();
   analyzeBoard();
 })();
