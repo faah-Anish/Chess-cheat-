@@ -12,10 +12,9 @@
     overflow: hidden;
     font-family: system-ui, -apple-system, sans-serif; background: #262421; color: #ddd;
     display: flex; flex-direction: column; align-items: center;
-    touch-action: none; /* Blocks native scrolling/zooming */
+    touch-action: none;
   }
   
-  /* Top Section */
   .top-bar { 
     width: 100%; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px;
     background: #1e1c1a; box-shadow: 0 2px 8px rgba(0,0,0,0.5); z-index: 10;
@@ -25,7 +24,6 @@
   .status-bar.check { color: #e74c3c; animation: pulse 1s infinite alternate; }
   @keyframes pulse { from { opacity: 0.7; } to { opacity: 1; } }
 
-  /* Board Section */
   .board-container { 
     display: flex; gap: 8px; justify-content: center; align-items: flex-start; 
     margin-top: 8px; flex-shrink: 0;
@@ -58,7 +56,7 @@
     font-family: "Noto Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
     filter: drop-shadow(0 2px 2px rgba(0,0,0,0.4));
     position: relative; z-index: 10;
-    will-change: transform; /* Hardware acceleration for smooth dragging */
+    will-change: transform;
     transform: translate3d(0,0,0);
   }
   .piece.w { color: #fff; text-shadow: 0 0 2px #000; }
@@ -66,7 +64,6 @@
 
   #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 
-  /* Bottom Section (Flexible for split screen) */
   .bottom-panel { 
     flex: 1; width: 100%; max-width: 600px; display: flex; flex-direction: column; 
     padding: 8px; gap: 6px; overflow: hidden; min-height: 120px;
@@ -89,10 +86,19 @@
   button, select {
     background: #3e3b37; color: #fff; border: none; border-radius: 4px;
     padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
-    flex-grow: 1; /* Makes buttons stretch nicely in split screen */
+    flex-grow: 1;
   }
   button:active { background: #524e48; }
   button.on { background: #81b64c; color: #fff; }
+  
+  /* The Play Best Move Button */
+  #btnPlayBest { 
+    background: #e67e22; /* Orange */
+    color: white;
+    font-weight: bold;
+    box-shadow: 0 0 8px rgba(230, 126, 34, 0.4);
+  }
+  #btnPlayBest:active { background: #d35400; }
 </style>
 </head>
 <body>
@@ -129,6 +135,9 @@
       <option value="3" selected>Engine: Attack</option>
       <option value="4">Engine: Strong</option>
     </select>
+
+    <!-- NEW BUTTON ADDED HERE -->
+    <button id="btnPlayBest" title="Play the suggested green arrow move">✨ Play Best</button>
 
     <button id="btnHint" class="on">Arrow: ON</button>
     <button id="btnFlip">Flip</button>
@@ -258,36 +267,26 @@
   const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
   function evaluate(state) {
     let score = 0;
-    
-    // 1. Material & Center Control
     for (let i = 0; i < 64; i++) {
       const p = state.board[i];
       if (!p) continue;
       const v = VAL[p.toLowerCase()];
       const f = i % 8, r = Math.floor(i / 8);
-      // Huge bonus for controlling the center (d4, d5, e4, e5)
       const center = (f >= 3 && f <= 4 && r >= 3 && r <= 4) ? 25 : 0;
       score += isWhite(p) ? (v + center) : -(v + center);
     }
-
-    // 2. Aggression: Bonus for attacking the enemy King
     const whiteKing = findKing(state, 'w');
     const blackKing = findKing(state, 'k');
     if (whiteKing >= 0 && blackKing >= 0) {
-      // Count how many pieces are attacking the king's zone
       const wKingF = whiteKing % 8, wKingR = Math.floor(whiteKing / 8);
       const bKingF = blackKing % 8, bKingR = Math.floor(blackKing / 8);
-      
       for (let i = 0; i < 64; i++) {
         const p = state.board[i];
         if (!p) continue;
         const f = i % 8, r = Math.floor(i / 8);
         const distToW = Math.max(Math.abs(f - wKingF), Math.abs(r - wKingR));
         const distToB = Math.max(Math.abs(f - bKingF), Math.abs(r - bKingR));
-        
-        // White pieces close to Black King get a massive bonus
         if (isWhite(p) && distToB <= 2) score += 30;
-        // Black pieces close to White King get a massive bonus
         if (!isWhite(p) && distToW <= 2) score -= 30;
       }
     }
@@ -300,7 +299,6 @@
     if (depth === 0) return evaluate(state);
     
     let best = -Infinity;
-    // Sort so checks and captures are searched first (makes it think faster)
     moves.sort((a, b) => (state.board[b.to]?1:0) - (state.board[a.to]?1:0));
     
     for (const m of moves) {
@@ -319,7 +317,6 @@
     moves.sort(() => Math.random() - 0.5);
     for (const m of moves) {
       const score = -negamax(makeMove(state, m), depth - 1, -Infinity, Infinity);
-      // If it finds a winning attack, prioritize it
       if (score > bestScore) { bestScore = score; best = m; }
     }
     return best;
@@ -355,18 +352,13 @@
   let suggestion = null, threatArrow = null;
   let searchDepth = 3;
 
-  // Drag state
   let isDragging = false, dragStartX = 0, dragStartY = 0, dragEl = null, dragIdx = -1;
-  let currentX = 0, currentY = 0;
 
-  // Responsive Resize Logic (Fixes split screen)
   const resizeObserver = new ResizeObserver(() => {
     const maxBoardSize = Math.min(window.innerWidth - 40, window.innerHeight * 0.55, 500);
     boardWrap.style.width = maxBoardSize + 'px';
     boardWrap.style.height = maxBoardSize + 'px';
     evalWrap.style.height = maxBoardSize + 'px';
-    
-    // Smoothly scale pieces based on container
     const sqSize = maxBoardSize / 8;
     document.querySelectorAll('.piece').forEach(p => {
       p.style.fontSize = (sqSize * 0.85) + 'px';
@@ -401,7 +393,6 @@
         piece.style.fontSize = (sqSize * 0.85) + 'px';
         piece.dataset.idx = idx;
         
-        // DRAG LOGIC
         piece.addEventListener('pointerdown', (e) => {
           if (state.turn !== colorOf(state.board[idx])) return; 
           isDragging = false;
@@ -422,10 +413,9 @@
     updateStatus();
   }
 
-  // 60FPS Smooth Dragging
   function onPointerMove(e) {
     if (!dragEl) return;
-    e.preventDefault(); // Stop mobile browser from scrolling
+    e.preventDefault();
     const dx = e.clientX - dragStartX, dy = e.clientY - dragStartY;
     
     if (!isDragging && Math.hypot(dx, dy) > 5) {
@@ -436,7 +426,6 @@
       dragEl.style.transition = 'none';
     }
     if (isDragging) {
-      // Use requestAnimationFrame for buttery smooth 60fps dragging
       requestAnimationFrame(() => {
         dragEl.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.1)`;
       });
@@ -453,7 +442,6 @@
       const targetEl = document.elementFromPoint(e.clientX, e.clientY);
       dragEl.style.display = '';
       
-      // Reset styles
       dragEl.style.position = ''; dragEl.style.pointerEvents = ''; 
       dragEl.style.zIndex = ''; dragEl.style.transform = '';
       
@@ -598,6 +586,14 @@
     render();
     analyzeBoard();
   }
+
+  // --- NEW: PLAY BEST MOVE BUTTON LOGIC ---
+  document.getElementById('btnPlayBest').addEventListener('click', () => {
+    // Only allow if it's our turn and we have a suggestion
+    if (state.turn === myColor && suggestion) {
+      applyMove(suggestion);
+    }
+  });
 
   // CONTROLS
   document.getElementById('selSide').addEventListener('change', (e) => {
