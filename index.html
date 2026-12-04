@@ -5,50 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Chess Analysis Pro</title>
 <style>
-  :root { 
-    --sq: min(11vw, 65px); /* Larger board */
-    --board-size: calc(var(--sq) * 8);
-  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   
   html, body {
     margin: 0; padding: 0; height: 100%; width: 100%;
-    overflow: hidden; /* Stops the page from moving */
+    overflow: hidden;
     font-family: system-ui, -apple-system, sans-serif; background: #262421; color: #ddd;
     display: flex; flex-direction: column; align-items: center;
-    touch-action: none; /* Stops scrolling and zooming while dragging */
+    touch-action: none;
   }
   
-  /* Top Section */
   .top-bar { 
-    width: 100%; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    width: 100%; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px;
     background: #1e1c1a; box-shadow: 0 2px 8px rgba(0,0,0,0.5); z-index: 10;
   }
   .status-bar { font-size: 18px; font-weight: bold; color: #81b64c; text-transform: uppercase; letter-spacing: 1px;}
   .status-bar.check { color: #e74c3c; animation: pulse 1s infinite alternate; }
   @keyframes pulse { from { opacity: 0.7; } to { opacity: 1; } }
 
-  /* Middle Board Section */
   .board-container { 
     display: flex; gap: 8px; justify-content: center; align-items: flex-start; margin-top: 10px;
   }
   
-  /* Eval Bar */
   .eval-bar-wrap {
-    width: 16px; height: var(--board-size); background: #333; border-radius: 4px; 
+    width: 16px; background: #333; border-radius: 4px; 
     overflow: hidden; display: flex; flex-direction: column; border: 1px solid #111;
   }
   .eval-white { background: #fff; height: 50%; transition: height 0.3s; width: 100%; }
   .eval-black { background: #222; height: 50%; transition: height 0.3s; width: 100%; }
 
-  /* Board */
   #boardWrap { 
-    position: relative; width: var(--board-size); height: var(--board-size); 
-    box-shadow: 0 4px 15px rgba(0,0,0,0.5); border-radius: 4px; overflow: hidden;
+    position: relative; box-shadow: 0 4px 15px rgba(0,0,0,0.5); border-radius: 4px; overflow: hidden;
   }
   #board {
-    display: grid; grid-template-columns: repeat(8, var(--sq)); grid-template-rows: repeat(8, var(--sq));
-    width: 100%; height: 100%; user-select: none;
+    display: grid; user-select: none; width: 100%; height: 100%;
   }
   .sq { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .light { background: #f0d9b5; } .dark { background: #b58863; }
@@ -57,7 +47,7 @@
   .sq.in-check { background: radial-gradient(circle, #ff0000 30%, transparent 70%) !important; }
   
   .piece {
-    font-size: calc(var(--sq) * 0.85); line-height: 1; 
+    line-height: 1; 
     font-family: "Noto Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
     filter: drop-shadow(0 2px 2px rgba(0,0,0,0.4));
     position: relative; z-index: 10;
@@ -67,13 +57,11 @@
 
   #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 
-  /* Bottom Section */
   .bottom-panel { 
     flex: 1; width: 100%; max-width: 500px; display: flex; flex-direction: column; 
-    padding: 10px; gap: 8px; overflow: hidden;
+    padding: 10px; gap: 6px; overflow: hidden;
   }
 
-  /* History (Vertical) */
   .history-box { 
     flex: 1; background: #1e1c1a; padding: 8px; border-radius: 4px; overflow-y: auto; 
     font-family: monospace; font-size: 15px; line-height: 1.6;
@@ -82,13 +70,11 @@
   .history-row { display: flex; gap: 10px; border-bottom: 1px solid #333; padding: 2px 0;}
   .history-num { color: #888; width: 30px; font-weight: bold;}
 
-  /* Captured Pieces */
   .captured-box { 
     background: #1e1c1a; padding: 6px; border-radius: 4px; min-height: 30px; 
     font-size: 22px; display: flex; gap: 4px; align-items: center;
   }
 
-  /* Controls */
   .controls { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%; padding-bottom: 10px;}
   button, select {
     background: #3e3b37; color: #fff; border: none; border-radius: 4px;
@@ -105,7 +91,7 @@
 </div>
 
 <div class="board-container">
-  <div class="eval-bar-wrap">
+  <div class="eval-bar-wrap" id="evalWrap">
     <div class="eval-white" id="evalW"></div>
     <div class="eval-black" id="evalB"></div>
   </div>
@@ -143,6 +129,38 @@
 <script>
 (() => {
   'use strict';
+
+  // --- UI RESIZE LOGIC (Fixes GitHub Pages issue) ---
+  let boardSize = 400;
+  let sqSize = 50;
+
+  function resizeBoard() {
+    const boardWrap = document.getElementById('boardWrap');
+    const board = document.getElementById('board');
+    const evalWrap = document.getElementById('evalWrap');
+    
+    // Calculate max available width (window width minus eval bar, gaps, padding)
+    const maxW = Math.min(window.innerWidth - 40, 500); 
+    const maxH = window.innerHeight * 0.55; // Don't take up more than 55% of screen height
+    
+    // Make board perfectly square
+    boardSize = Math.floor(Math.min(maxW, maxH));
+    sqSize = Math.floor(boardSize / 8);
+    boardSize = sqSize * 8; // Ensure exact divisible by 8
+
+    boardWrap.style.width = boardSize + 'px';
+    boardWrap.style.height = boardSize + 'px';
+    board.style.gridTemplateColumns = `repeat(8, ${sqSize}px)`;
+    board.style.gridTemplateRows = `repeat(8, ${sqSize}px)`;
+    evalWrap.style.height = boardSize + 'px';
+    
+    // Apply piece sizes directly
+    document.querySelectorAll('.piece').forEach(p => {
+      p.style.fontSize = (sqSize * 0.85) + 'px';
+    });
+  }
+
+  window.addEventListener('resize', () => { resizeBoard(); render(); });
 
   const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   
@@ -304,7 +322,7 @@
   // --- SPEECH / VOICE OVER ---
   function speak(text) {
     if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel(); // Stop any current speech
+    window.speechSynthesis.cancel();
     const msg = new SpeechSynthesisUtterance(text);
     msg.rate = 1.0;
     msg.pitch = 1.0;
@@ -356,6 +374,7 @@
         const piece = document.createElement('div');
         piece.className = 'piece ' + (isWhite(p) ? 'w' : 'b');
         piece.textContent = PIECE_SVG[p];
+        piece.style.fontSize = (sqSize * 0.85) + 'px';
         piece.dataset.idx = idx;
         piece.addEventListener('pointerdown', (e) => onPointerDown(e, idx, piece));
         sq.appendChild(piece);
@@ -475,4 +494,123 @@
       if (state.board[idx] && colorOf(state.board[idx]) === state.turn) { selected = idx; render(); }
       return;
     }
-    if (idx === selec
+    if (idx === selected) { selected = -1; render(); return; }
+    attemptMove(selected, idx);
+  }
+
+  function attemptMove(from, to) {
+    const candidates = legalMoves(state).filter(m => m.from === from && m.to === to);
+    if (candidates.length === 0) { selected = -1; render(); return; }
+    let move = candidates[0];
+    if (candidates.length > 1 && candidates[0].promo) {
+      const choice = prompt('Promote to (q/r/b/n):', 'q');
+      move = candidates.find(m => m.promo === (choice || 'q').toLowerCase()) || candidates[0];
+    }
+    applyMove(move);
+  }
+
+  function analyzeBoard() {
+    suggestion = null; threatArrow = null; renderArrows();
+    
+    const evalScore = evaluate(state); 
+    let percentWhite = 50 + (Math.max(-1000, Math.min(1000, evalScore)) / 20);
+    evalW.style.height = percentWhite + '%';
+    evalB.style.height = (100 - percentWhite) + '%';
+
+    if (legalMoves(state).length === 0) return;
+
+    setTimeout(() => {
+      if (state.turn === myColor) {
+        suggestion = getNativeMove(state, searchDepth); 
+        renderArrows();
+      } else {
+        threatArrow = getNativeMove(state, searchDepth);
+        renderArrows();
+      }
+    }, 50);
+  }
+
+  function applyMove(move) {
+    history.push({ state: cloneState(state), lastMove, moveList: [...moveList] });
+    
+    let moveStr = idxToSquare(move.from) + idxToSquare(move.to);
+    if (move.promo) moveStr += '=' + move.promo.toUpperCase();
+    if (move.castle) moveStr = move.castle === 'K' || move.castle === 'k' ? 'O-O' : 'O-O-O';
+    
+    const p = state.board[move.from];
+    if (state.board[move.to] && colorOf(state.board[move.to]) !== colorOf(p)) {
+       const capP = state.board[move.to];
+       const capEl = isWhite(capP) ? capB : capW;
+       capEl.textContent += PIECE_SVG[capP];
+    }
+
+    moveList.push(moveStr);
+    state = makeMove(state, move);
+    lastMove = { from: move.from, to: move.to };
+    selected = -1; suggestion = null; threatArrow = null;
+    
+    historyEl.innerHTML = '';
+    for (let i = 0; i < moveList.length; i++) {
+      const row = document.createElement('div'); row.className = 'history-row';
+      row.innerHTML = `<span class="history-num">${i + 1}.</span> <span>${moveList[i]}</span>`;
+      historyEl.appendChild(row);
+    }
+    historyEl.scrollTop = historyEl.scrollHeight;
+
+    render();
+    analyzeBoard();
+  }
+
+  // CONTROLS
+  document.getElementById('selSide').addEventListener('change', (e) => {
+    myColor = e.target.value;
+    flipped = (myColor === 'b');
+    suggestion = null; threatArrow = null;
+    render(); analyzeBoard();
+  });
+
+  document.getElementById('selDepth').addEventListener('change', (e) => {
+    searchDepth = parseInt(e.target.value, 10);
+    analyzeBoard();
+  });
+
+  document.getElementById('btnHint').addEventListener('click', (e) => {
+    hintOn = !hintOn;
+    e.target.classList.toggle('on', hintOn);
+    e.target.textContent = 'Arrow: ' + (hintOn ? 'ON' : 'OFF');
+    if (!hintOn) { suggestion = null; threatArrow = null; renderArrows(); }
+    else analyzeBoard();
+  });
+
+  document.getElementById('btnFlip').addEventListener('click', () => { flipped = !flipped; render(); });
+  
+  document.getElementById('btnUndo').addEventListener('click', () => {
+    if (!history.length) return;
+    const prev = history.pop();
+    state = prev.state; lastMove = prev.lastMove; moveList = prev.moveList; 
+    selected = -1; suggestion = null; threatArrow = null;
+    
+    historyEl.innerHTML = '';
+    for (let i = 0; i < moveList.length; i++) {
+      const row = document.createElement('div'); row.className = 'history-row';
+      row.innerHTML = `<span class="history-num">${i + 1}.</span> <span>${moveList[i]}</span>`;
+      historyEl.appendChild(row);
+    }
+    
+    render(); analyzeBoard();
+  });
+
+  document.getElementById('btnReset').addEventListener('click', () => {
+    history = []; moveList = []; state = parseFEN(START_FEN); selected = -1; lastMove = null; suggestion = null; threatArrow = null;
+    historyEl.innerHTML = ''; capW.textContent = ''; capB.textContent = '';
+    render(); analyzeBoard();
+  });
+
+  // Init
+  resizeBoard(); // Force size on load
+  render();
+  analyzeBoard();
+})();
+</script>
+</body>
+</html>
